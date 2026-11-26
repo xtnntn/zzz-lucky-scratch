@@ -376,9 +376,17 @@
         saveStats(stats);
         syncStatsUI(false);
         if (stats.hapticsEnabled && ZZZ.haptics) {
-          ZZZ.haptics.tap();
+          ZZZ.haptics.testPulse();
         }
       });
+    }
+
+    // Bind real-tap iOS switch overlays onto key buttons for iOS 26.5+ Taptic Engine support
+    if (ZZZ.haptics) {
+      ZZZ.haptics.attachIOSTapTarget(dom.btnQuickReveal);
+      ZZZ.haptics.attachIOSTapTarget(dom.btnNext);
+      ZZZ.haptics.attachIOSTapTarget(dom.btnHaptic);
+      ZZZ.haptics.attachIOSTapTarget(dom.btnGuide);
     }
 
     dom.btnSound.addEventListener('click', () => {

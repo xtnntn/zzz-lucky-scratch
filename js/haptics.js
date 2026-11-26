@@ -1,7 +1,10 @@
 /* ==========================================================================
-   ZZZ Lucky Scratch Card - Dual-Layer Haptic Feedback Engine
-   - Android / standard browsers: navigator.vibrate() tactile patterns
-   - iOS Safari 17.4+: native Taptic Engine via hidden <input type="checkbox" switch>
+   ZZZ Lucky Scratch Card - Cross-Platform Haptic Feedback Engine
+   - Android Chrome / Edge / Firefox: motor-calibrated navigator.vibrate()
+     (uses >=16ms pulses & >=75ms spacing so ERM/LRA motors cleanly spin up)
+   - iOS Safari 17.4–26.4: <label><input type="checkbox" switch></label> trigger
+   - iOS Safari 26.5+: transparent real-tap <label> switch overlay on key CTAs
+     (Apple blocked programmatic label.click() in 26.5+; real taps still fire)
    ========================================================================== */
 
 (function (global) {
@@ -31,23 +34,19 @@
       if (typeof document === 'undefined') return;
       const mount = () => {
         if (this.iosSwitchLabel || !document.body) return;
-        const wrap = document.createElement('div');
-        wrap.setAttribute('aria-hidden', 'true');
-        wrap.style.cssText =
-          'position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:0;';
+        const label = document.createElement('label');
+        label.setAttribute('aria-hidden', 'true');
+        label.style.cssText =
+          'position:fixed;bottom:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;';
 
         const input = document.createElement('input');
         input.type = 'checkbox';
-        input.id = 'zzz-ios-haptic-switch';
         input.setAttribute('switch', '');
         input.tabIndex = -1;
+        input.style.display = 'none';
 
-        const label = document.createElement('label');
-        label.htmlFor = input.id;
-
-        wrap.appendChild(input);
-        wrap.appendChild(label);
-        document.body.appendChild(wrap);
+        label.appendChild(input);
+        document.body.appendChild(label);
         this.iosSwitchLabel = label;
       };
 
@@ -58,11 +57,44 @@
       }
     }
 
-    _triggerIOSTick() {
-      if (!this.iosSwitchLabel) return;
-      try {
-        this.iosSwitchLabel.click();
-      } catch (_) {}
+    /* Attach a real-tap transparent iOS switch overlay onto a button (works on iOS 26.5+ too) */
+    attachIOSTapTarget(el) {
+      if (!this.isIOS || this.hasVibrate || !el || el.dataset.iosHapticBound) return;
+      el.dataset.iosHapticBound = '1';
+      el.style.position = el.style.position || 'relative';
+
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      input.setAttribute('aria-hidden', 'true');
+      input.tabIndex = -1;
+      input.style.cssText =
+        'position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0.001;cursor:pointer;z-index:2;';
+      input.addEventListener('click', (e) => {
+        // Keep focus & visual button click intact while letting the real switch toggle fire Taptic Engine
+        if (!this.enabled && el.id !== 'btn-haptic') {
+          e.preventDefault();
+        }
+      });
+      el.appendChild(input);
+    }
+
+    _vibrate(pattern) {
+      if (!this.enabled) return false;
+      if (this.hasVibrate) {
+        try {
+          return navigator.vibrate(pattern);
+        } catch (_) {
+          return false;
+        }
+      }
+      if (this.isIOS && this.iosSwitchLabel) {
+        try {
+          this.iosSwitchLabel.click();
+          return true;
+        } catch (_) {}
+      }
+      return false;
     }
 
     setEnabled(flag) {
@@ -78,52 +110,35 @@
       return this.hasVibrate || this.isIOS;
     }
 
+    testPulse() {
+      // Perceptible test confirmation when user toggles haptics ON
+      this._vibrate([24, 40, 28]);
+    }
+
     tap() {
-      if (!this.enabled) return;
-      if (this.hasVibrate) {
-        try {
-          navigator.vibrate(8);
-        } catch (_) {}
-      } else if (this.isIOS) {
-        this._triggerIOSTick();
-      }
+      this._vibrate(18);
     }
 
     scratchStart() {
       if (!this.enabled) return;
       this.travelAccumulator = 0;
       this.lastScratchPulseAt = performance.now();
-      if (this.hasVibrate) {
-        try {
-          navigator.vibrate(6);
-        } catch (_) {}
-      } else if (this.isIOS) {
-        this._triggerIOSTick();
-      }
+      this._vibrate(18);
     }
 
     scratchMove(distPx) {
       if (!this.enabled) return;
       this.travelAccumulator += distPx;
       const now = performance.now();
-      // Emit crisp gritty micro-pulses proportional to finger travel distance
-      const minInterval = distPx > 16 ? 38 : 54;
-      if (this.travelAccumulator < 20 || now - this.lastScratchPulseAt < minInterval) {
+      // Keep >=75ms spacing & 16-22ms pulse width so Android motors spin up cleanly without cancelling
+      const minInterval = distPx > 18 ? 72 : 95;
+      if (this.travelAccumulator < 28 || now - this.lastScratchPulseAt < minInterval) {
         return;
       }
 
       this.travelAccumulator = 0;
       this.lastScratchPulseAt = now;
-
-      if (this.hasVibrate) {
-        try {
-          const pulse = distPx > 18 ? [6, 14, 5] : 5;
-          navigator.vibrate(pulse);
-        } catch (_) {}
-      } else if (this.isIOS) {
-        // Light periodic tick on iOS within active touch gesture
-        this._triggerIOSTick();
-      }
+      this._vibrate(distPx > 20 ? 22 : 16);
     }
 
     scratchEnd() {
@@ -133,29 +148,26 @@
     reveal(currency, isJackpot) {
       if (!this.enabled) return;
       if (this.hasVibrate) {
-        try {
-          if (isJackpot) {
-            navigator.vibrate([22, 34, 24, 34, 30, 42, 52]);
-          } else if (currency === 'poly') {
-            navigator.vibrate([16, 30, 20, 30, 28]);
-          } else {
-            navigator.vibrate([12, 34, 18]);
-          }
-        } catch (_) {}
+        if (isJackpot) {
+          this._vibrate([40, 45, 45, 45, 55, 55, 90]);
+        } else if (currency === 'poly') {
+          this._vibrate([30, 40, 35, 40, 60]);
+        } else {
+          this._vibrate([28, 45, 40]);
+        }
       } else if (this.isIOS) {
-        this._triggerIOSTick();
+        this._vibrate(20);
+        if (isJackpot) {
+          setTimeout(() => this._vibrate(20), 90);
+          setTimeout(() => this._vibrate(20), 180);
+        } else if (currency === 'poly') {
+          setTimeout(() => this._vibrate(20), 95);
+        }
       }
     }
 
     deal() {
-      if (!this.enabled) return;
-      if (this.hasVibrate) {
-        try {
-          navigator.vibrate([7, 22, 10]);
-        } catch (_) {}
-      } else if (this.isIOS) {
-        this._triggerIOSTick();
-      }
+      this._vibrate([18, 32, 24]);
     }
   }
 
