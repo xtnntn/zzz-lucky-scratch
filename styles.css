@@ -1,0 +1,1480 @@
+/* ==========================================================================
+   ZZZ Howl's Newsstand LUCKY Scratch Card Simulator
+   Aesthetic Direction: Street-Pop Tactile Print & Retro-Arcade Zine
+   CSS Strategy: Standalone semantic custom properties (zero external CSS libs)
+   ========================================================================== */
+
+:root {
+  /* Core palette (OKLCH calibrated) */
+  --bg-canvas: oklch(16% 0.012 72);
+  --bg-surface: oklch(21% 0.014 72);
+  --bg-elevated: oklch(25% 0.016 74);
+  --border-subtle: rgba(255, 250, 235, 0.09);
+  --border-strong: rgba(255, 250, 235, 0.18);
+
+  --ink-light: #f3f1ea;
+  --ink-muted: #a9a499;
+  --ink-dark: #141512;
+
+  /* Ticket signature tokens (sampled from ZZZ Howl's LUCKY card) */
+  --ticket-paper: #f6f5ef;
+  --ticket-green: #5ee12b;
+  --ticket-green-deep: #49c91e;
+  --ticket-yellow: #ebef35;
+  --ticket-slot-bg: #dcdde0;
+  --ticket-gold-a: #f9e486;
+  --ticket-gold-b: #d6a227;
+  --ticket-gold-c: #fff1aa;
+
+  /* Accent semantic tokens */
+  --accent-lime: #c8f127;
+  --accent-gold: #f5c842;
+  --accent-danger: #f05a47;
+
+  /* Radius scale */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* Typography */
+  --font-display: "Russo One", "Impact", "Arial Black", sans-serif;
+  --font-ui: "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Motion curves */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--ink-light);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent-lime);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-lime);
+  color: var(--ink-dark);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+/* ==========================================================================
+   Ambient Sixth Street Backdrop
+   ========================================================================== */
+
+.scene-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 68% 55% at 50% 42%, oklch(27% 0.05 95 / 0.42), transparent 72%),
+    radial-gradient(ellipse 52% 45% at 15% 88%, oklch(32% 0.08 135 / 0.2), transparent 65%),
+    radial-gradient(ellipse 46% 42% at 86% 18%, oklch(36% 0.09 55 / 0.22), transparent 64%),
+    var(--bg-canvas);
+}
+
+.scene-photo {
+  position: absolute;
+  inset: -24px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(14px) saturate(1.15) brightness(0.46);
+  opacity: 0;
+  transition: opacity 420ms var(--ease-enter);
+}
+
+.scene-photo.is-loaded {
+  opacity: 1;
+}
+
+.scene-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, transparent 34%, rgba(12, 11, 9, 0.72) 100%);
+}
+
+/* Subtle halftone / street-counter micro-dot texture */
+.scene-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image: radial-gradient(rgba(255, 250, 232, 0.32) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.fx-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+/* ==========================================================================
+   App Shell Layout
+   ========================================================================== */
+
+.app-shell {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  padding:
+    max(14px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  gap: 14px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.app-shell > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ==========================================================================
+   Top Newsstand HUD Bar
+   ========================================================================== */
+
+.hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 250, 235, 0.045);
+  border: 1px solid var(--border-subtle);
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ticket-green);
+  box-shadow: 0 0 10px rgba(94, 225, 43, 0.7);
+  flex-shrink: 0;
+}
+
+.brand-en {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-light);
+}
+
+.brand-sep {
+  color: rgba(255, 250, 235, 0.28);
+}
+
+.brand-zh {
+  color: var(--ink-muted);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px 0 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 250, 235, 0.05);
+  border: 1px solid var(--border-subtle);
+  transition: transform 140ms var(--ease-enter), border-color 180ms ease;
+}
+
+.stat-pill.is-bumping {
+  transform: scale(1.07);
+  border-color: rgba(235, 239, 53, 0.55);
+}
+
+.stat-pill--poly {
+  background: rgba(235, 239, 53, 0.07);
+  border-color: rgba(235, 239, 53, 0.22);
+}
+
+.stat-pill--count {
+  padding: 0 11px;
+  color: var(--ink-muted);
+}
+
+.stat-icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stat-icon svg,
+.stat-icon img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.stat-prefix {
+  font-family: var(--font-display);
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--ink-light);
+}
+
+.stat-pill--count .stat-value {
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-btn {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: rgba(255, 250, 235, 0.05);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+  transition:
+    transform 120ms var(--ease-press),
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease;
+}
+
+@media (hover: hover) {
+  .icon-btn:hover {
+    background: rgba(255, 250, 235, 0.1);
+    color: var(--ink-light);
+    border-color: var(--border-strong);
+  }
+}
+
+.icon-btn:active {
+  transform: scale(0.95);
+}
+
+.icon-btn[aria-pressed="true"] .icon-sound-off,
+.icon-btn[aria-pressed="true"] .icon-haptic-off {
+  display: none;
+}
+
+.icon-btn[aria-pressed="false"] .icon-sound-on,
+.icon-btn[aria-pressed="false"] .icon-haptic-on {
+  display: none;
+}
+
+.icon-btn[aria-pressed="false"] {
+  color: rgba(169, 164, 153, 0.55);
+}
+
+.reset-confirm-label {
+  display: none;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.icon-btn.is-confirming {
+  background: rgba(240, 90, 71, 0.18);
+  border-color: rgba(240, 90, 71, 0.6);
+  color: #ffb6ac;
+  padding: 0 12px;
+}
+
+.icon-btn.is-confirming .reset-confirm-label {
+  display: inline;
+}
+
+/* ==========================================================================
+   Main Stage & Authentic LUCKY Ticket
+   ========================================================================== */
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 6px 0 8px;
+}
+
+.ticket-deck {
+  position: relative;
+  width: min(100%, 512px);
+  perspective: 1100px;
+}
+
+/* Realistic stacked physical tickets peeking underneath (masked to exact notched card silhouette) */
+.ticket-underlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(160deg, #9fa598 0%, #3d5b2d 55%, #27361f 100%);
+  -webkit-mask-image: url("assets/card-frame.png");
+  mask-image: url("assets/card-frame.png");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.ticket-underlay--mid {
+  opacity: 0.72;
+  transform: translate(6px, 7px) rotate(1.1deg);
+  filter: brightness(0.68);
+}
+
+.ticket-underlay--back {
+  opacity: 0.44;
+  transform: translate(12px, 14px) rotate(2.1deg);
+  filter: brightness(0.45);
+}
+
+.ticket {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  aspect-ratio: 1520 / 904;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--ticket-paper);
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.55),
+    0 4px 14px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  transform-origin: center center;
+  transform:
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg))
+    scale(var(--press-scale, 1));
+  transition: transform 200ms var(--ease-enter), opacity 180ms ease;
+}
+
+/* Official raster ticket mode: true transparent notched silhouette + dynamic directional shadow */
+.ticket.is-photo-card {
+  background: transparent;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+  filter:
+    drop-shadow(var(--shadow-x, 0px) var(--shadow-y, 22px) 34px rgba(0, 0, 0, 0.62))
+    drop-shadow(0 3px 8px rgba(0, 0, 0, 0.4));
+}
+
+.ticket.is-pressing {
+  --press-scale: 0.991;
+  transition: transform 80ms var(--ease-press), opacity 180ms ease;
+}
+
+.ticket-shell-img {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.ticket.is-photo-card .ticket-shell-img {
+  display: block;
+}
+
+.ticket.is-photo-card .ticket-fallback {
+  display: none;
+}
+
+/* Physical cardstock materiality overlay masked to exact card-frame silhouette */
+.ticket-material {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  display: none;
+  -webkit-mask-image: url("assets/card-frame.png");
+  mask-image: url("assets/card-frame.png");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.ticket.is-photo-card .ticket-material {
+  display: block;
+}
+
+/* Subtle 300gsm printed cardstock micro-fiber grain */
+.ticket-paper-grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.095;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 140px 140px;
+}
+
+/* Dynamic satin overhead light reflection gliding across card ink & paper */
+.ticket-specular {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      circle 68% at var(--light-x, 32%) var(--light-y, 24%),
+      rgba(255, 254, 244, 0.24) 0%,
+      rgba(255, 254, 244, 0.08) 36%,
+      rgba(0, 0, 0, 0.06) 76%,
+      rgba(0, 0, 0, 0.16) 100%
+    ),
+    linear-gradient(
+      122deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      transparent 28%,
+      transparent 70%,
+      rgba(0, 0, 0, 0.12) 100%
+    );
+  mix-blend-mode: soft-light;
+}
+
+/* Subtle paper thickness bevel (top lit edge + bottom shadow rim) */
+.ticket-edge-bevel {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.42),
+    inset 0 -3px 3px rgba(0, 0, 0, 0.24),
+    inset 2px 0 2px rgba(255, 255, 255, 0.18),
+    inset -2px 0 2px rgba(0, 0, 0, 0.14);
+}
+
+/* Physical deal animations */
+.ticket.is-leaving {
+  opacity: 0;
+  transform: translate3d(-44px, -18px, 0) rotate(-4deg) scale(0.96);
+  transition: transform 170ms ease-in, opacity 150ms ease-in;
+}
+
+.ticket.is-entering {
+  opacity: 0;
+  transform: translate3d(38px, 16px, 0) rotate(2.5deg) scale(0.96);
+  transition: none;
+}
+
+/* Subtle gold outer halo when Golden Poop Jackpot hits */
+.ticket.is-jackpot {
+  box-shadow:
+    0 0 0 2px rgba(249, 228, 134, 0.85),
+    0 24px 64px rgba(245, 200, 66, 0.34),
+    0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.ticket.is-photo-card.is-jackpot {
+  box-shadow: none;
+  filter:
+    drop-shadow(0 0 20px rgba(249, 228, 134, 0.55))
+    drop-shadow(0 24px 44px rgba(0, 0, 0, 0.6));
+}
+
+/* Top White Stub */
+.ticket-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px 13px 22px;
+  background:
+    linear-gradient(180deg, #faf9f4 0%, var(--ticket-paper) 100%);
+}
+
+.ticket-wordmark {
+  width: clamp(164px, 44%, 228px);
+  height: auto;
+  display: flex;
+  align-items: center;
+}
+
+.ticket-wordmark svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.ticket-stamp {
+  width: clamp(46px, 11.5%, 58px);
+  height: clamp(46px, 11.5%, 58px);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ticket-stamp svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Perforated Tear Seam */
+.ticket-perf {
+  position: relative;
+  height: 12px;
+  background: linear-gradient(
+    to bottom,
+    var(--ticket-paper) 0%,
+    var(--ticket-paper) 50%,
+    var(--ticket-green) 50%,
+    var(--ticket-green) 100%
+  );
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ticket-dots {
+  width: calc(100% - 26px);
+  height: 5px;
+  background-image: radial-gradient(circle, var(--ink-dark) 2.2px, transparent 2.4px);
+  background-size: 11px 5px;
+  background-repeat: repeat-x;
+  background-position: center;
+}
+
+.ticket-notch {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #171513;
+  transform: translateY(-50%);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.ticket-notch--left {
+  left: -10px;
+}
+
+.ticket-notch--right {
+  right: -10px;
+}
+
+/* Acid-Green Lower Ticket Body */
+.ticket-body {
+  position: relative;
+  background: linear-gradient(168deg, #65e531 0%, var(--ticket-green) 56%, var(--ticket-green-deep) 100%);
+  padding: 20px 24px 16px;
+  overflow: hidden;
+}
+
+.ticket-flashes {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.flash-shape {
+  fill: var(--ticket-yellow);
+}
+
+/* Paper grain texture over green/yellow print */
+.ticket-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.14;
+  mix-blend-mode: multiply;
+  background-image:
+    radial-gradient(rgba(20, 21, 18, 0.22) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(20, 21, 18, 0.14) 0.7px, transparent 0.7px);
+  background-size: 9px 9px, 13px 13px;
+  background-position: 0 0, 4px 5px;
+}
+
+/* Center Scratch Foil Slot — locked to exact official window rect on 2K card-frame.png */
+.scratch-slot {
+  position: absolute;
+  z-index: 4;
+  left: 20.15%;
+  top: 44.18%;
+  width: 59.78%;
+  height: 31.82%;
+  border-radius: 1.5px;
+  overflow: hidden;
+  background: var(--ticket-slot-bg);
+  box-shadow:
+    inset 0 1.5px 3px rgba(0, 0, 0, 0.28),
+    0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* Reactive metallic foil glint across the revealed prize strip */
+.prize-foil-glint {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 64% 120% at var(--light-x, 38%) var(--light-y, 35%),
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.05) 45%,
+    rgba(0, 0, 0, 0.08) 100%
+  );
+  mix-blend-mode: soft-light;
+}
+
+.prize-backdrop.is-gold .prize-foil-glint {
+  background:
+    radial-gradient(
+      ellipse 56% 120% at var(--light-x, 42%) var(--light-y, 35%),
+      rgba(255, 252, 210, 0.48) 0%,
+      rgba(255, 232, 128, 0.16) 42%,
+      transparent 75%
+    );
+  mix-blend-mode: overlay;
+}
+
+.prize-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(108deg, #d7d8dc 0%, #eceef1 45%, #d5d7dc 100%);
+  overflow: hidden;
+}
+
+.prize-backdrop.is-gold {
+  background: linear-gradient(
+    112deg,
+    #d49f24 0%,
+    #f9e68a 28%,
+    #e0ad2b 52%,
+    #fff2b0 76%,
+    #cf991f 100%
+  );
+}
+
+.prize-art {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+
+.prize-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  padding: 2% 4%;
+}
+
+.prize-art img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Subtle diagonal sheen sweep on reveal */
+.prize-sheen {
+  position: absolute;
+  inset: -20% -60%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    108deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.55) 48%,
+    rgba(255, 255, 255, 0.15) 54%,
+    transparent 65%
+  );
+  transform: translateX(-100%);
+  opacity: 0;
+}
+
+.prize-backdrop.is-shimmering .prize-sheen {
+  opacity: 1;
+  animation: sheen-sweep 780ms var(--ease-expo) forwards;
+}
+
+@keyframes sheen-sweep {
+  from {
+    transform: translateX(-85%);
+  }
+  to {
+    transform: translateX(95%);
+  }
+}
+
+.scratch-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  display: block;
+  touch-action: none;
+  cursor: none;
+  transition: opacity 280ms var(--ease-enter);
+}
+
+.scratch-canvas.is-cleared {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Coin-edge cursor indicator over the foil */
+.scratch-reticle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background: radial-gradient(circle at 32% 32%, rgba(255, 255, 255, 0.45), rgba(20, 21, 18, 0.22));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(20, 21, 18, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-999px, -999px, 0) scale(1);
+  transition: opacity 110ms ease, transform 90ms var(--ease-press);
+}
+
+.scratch-reticle.is-visible {
+  opacity: 1;
+}
+
+.scratch-reticle.is-pressing {
+  border-color: var(--ticket-yellow);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(235, 239, 53, 0.35);
+}
+
+/* Ticket Bottom Meta */
+.ticket-footer {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-dark);
+}
+
+.ticket-tagline {
+  font-family: var(--font-ui);
+  font-weight: 900;
+  font-size: clamp(12px, 2.8vw, 15px);
+  letter-spacing: -0.01em;
+}
+
+.ticket-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-dark);
+}
+
+/* ==========================================================================
+   Below-Card Action & Reward Dock
+   ========================================================================== */
+
+.action-dock {
+  width: min(100%, 512px);
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-scratching {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.dock-scratching[hidden],
+.dock-revealed[hidden] {
+  display: none;
+}
+
+.scratch-hint-row {
+  width: 82%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.scratch-pct {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--accent-lime);
+}
+
+.progress-track {
+  width: 82%;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 250, 235, 0.1);
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--ticket-green);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 90ms linear;
+}
+
+.quick-row {
+  margin-top: 2px;
+}
+
+.ghost-btn {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: rgba(255, 250, 235, 0.045);
+  border: 1px solid var(--border-subtle);
+  transition:
+    transform 120ms var(--ease-press),
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .ghost-btn:hover {
+    color: var(--ink-light);
+    background: rgba(255, 250, 235, 0.09);
+    border-color: var(--border-strong);
+  }
+}
+
+.ghost-btn:active {
+  transform: scale(0.96);
+}
+
+.kbd-chip {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 250, 235, 0.1);
+  color: var(--ink-muted);
+}
+
+.kbd-chip--dark {
+  background: rgba(20, 21, 18, 0.16);
+  color: var(--ink-dark);
+}
+
+/* Revealed Reward Stage */
+.dock-revealed {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px 14px 20px;
+  border-radius: var(--radius-lg);
+  background: rgba(24, 22, 19, 0.82);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
+  animation: reward-pop 280ms var(--ease-enter) both;
+}
+
+.dock-revealed.is-poly {
+  border-color: rgba(235, 239, 53, 0.45);
+  background: linear-gradient(120deg, rgba(35, 32, 22, 0.92), rgba(24, 22, 19, 0.88));
+}
+
+.dock-revealed.is-jackpot {
+  border-color: rgba(249, 228, 134, 0.8);
+  background: linear-gradient(120deg, rgba(56, 44, 17, 0.92), rgba(26, 22, 16, 0.9));
+}
+
+@keyframes reward-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.reward-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reward-tier-pill {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+}
+
+.dock-revealed.is-poly .reward-tier-pill {
+  color: var(--ticket-yellow);
+}
+
+.dock-revealed.is-jackpot .reward-tier-pill {
+  color: var(--ticket-gold-a);
+}
+
+.reward-headline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Chunky ZZZ arcade numeral with crisp black outline matching screenshots */
+.reward-amount {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(32px, 7vw, 46px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow:
+    -2px -2px 0 #11120f,
+    2px -2px 0 #11120f,
+    -2px 2px 0 #11120f,
+    2px 2px 0 #11120f,
+    0 4px 0 #11120f;
+}
+
+.dock-revealed.is-jackpot .reward-amount {
+  color: #fff3b0;
+}
+
+.reward-currency-icon {
+  width: clamp(38px, 8vw, 48px);
+  height: clamp(38px, 8vw, 48px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+}
+
+.reward-currency-icon svg,
+.reward-currency-icon img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+/* Primary Next Card CTA */
+.next-btn {
+  height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--accent-lime);
+  color: var(--ink-dark);
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  box-shadow:
+    0 6px 20px rgba(200, 241, 39, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  transition:
+    transform 120ms var(--ease-press),
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+@media (hover: hover) {
+  .next-btn:hover {
+    background: #d9fc47;
+    transform: translateY(-1px);
+    box-shadow:
+      0 10px 26px rgba(200, 241, 39, 0.34),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+}
+
+.next-btn:active {
+  transform: scale(0.96);
+}
+
+/* ==========================================================================
+   Bottom Expandable 5-Tier Collection & Drop Rate Strip
+   ========================================================================== */
+
+.bottom-bar {
+  width: min(100%, 840px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.drawer-toggle {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  background: rgba(255, 250, 235, 0.04);
+  border: 1px solid var(--border-subtle);
+  transition:
+    transform 120ms var(--ease-press),
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .drawer-toggle:hover {
+    color: var(--ink-light);
+    background: rgba(255, 250, 235, 0.08);
+  }
+}
+
+.drawer-toggle:active {
+  transform: scale(0.97);
+}
+
+.drawer-toggle-meta {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-lime);
+}
+
+.drawer-chevron {
+  transition: transform 220ms var(--ease-enter);
+}
+
+.drawer-toggle[aria-expanded="true"] .drawer-chevron {
+  transform: rotate(180deg);
+}
+
+/* Smooth grid-row reveal (no height layout thrash) */
+.prize-guide-wrap {
+  width: 100%;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--ease-enter),
+    opacity 200ms ease,
+    margin-top 240ms var(--ease-enter);
+  margin-top: 0;
+}
+
+.prize-guide-wrap[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 12px;
+}
+
+.prize-guide-inner {
+  overflow: hidden;
+}
+
+.guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 250, 235, 0.04);
+  border: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(20, 18, 16, 0.65);
+  border: 1px solid rgba(255, 250, 235, 0.06);
+  opacity: 0.56;
+  transition: opacity 200ms ease, border-color 200ms ease;
+}
+
+.guide-item.is-unlocked {
+  opacity: 1;
+  border-color: rgba(200, 241, 39, 0.24);
+}
+
+.guide-item.is-gold.is-unlocked {
+  border-color: rgba(249, 228, 134, 0.52);
+}
+
+.guide-thumb {
+  width: 100%;
+  aspect-ratio: 3.1 / 1;
+  border-radius: 3px;
+  background: #dedfe2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.guide-item.is-gold .guide-thumb {
+  background: linear-gradient(115deg, #d7a326, #fae78b, #d59f22);
+}
+
+.guide-thumb svg {
+  width: 100%;
+  height: 100%;
+  padding: 2px 4px;
+  display: block;
+}
+
+.guide-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.guide-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.guide-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-light);
+}
+
+.guide-hits {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-lime);
+}
+
+.guide-rewards {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+
+@media (max-width: 720px) {
+  .guide-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guide-item:last-child {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 520px) {
+  .app-shell {
+    gap: 10px;
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .hud-bar {
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .brand-badge {
+    display: none;
+  }
+
+  .hud-right {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  .stats-strip {
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .stat-pill {
+    height: 40px;
+    padding: 0 9px 0 7px;
+    gap: 5px;
+  }
+
+  .stat-value {
+    font-size: 13px;
+  }
+
+  .stat-icon {
+    width: 19px;
+    height: 19px;
+  }
+
+  .hud-actions {
+    gap: 5px;
+  }
+
+  .icon-btn {
+    min-width: 40px;
+    height: 40px;
+    padding: 0 8px;
+  }
+
+  .stage {
+    gap: 18px;
+    padding: 4px 0;
+  }
+
+  .ticket-underlay--back {
+    transform: translate(7px, 8px) rotate(1.6deg);
+  }
+
+  .ticket-underlay--mid {
+    transform: translate(3px, 4px) rotate(0.8deg);
+  }
+
+  .scratch-hint-row,
+  .progress-track {
+    width: 92%;
+  }
+
+  .action-dock {
+    min-height: 104px;
+  }
+
+  .dock-revealed {
+    padding: 13px 14px 13px 16px;
+    gap: 12px;
+  }
+
+  .reward-amount {
+    font-size: clamp(28px, 8vw, 38px);
+  }
+
+  .reward-currency-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .next-btn {
+    height: 46px;
+    padding: 0 18px;
+    font-size: 14px;
+  }
+
+  .drawer-toggle {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .kbd-chip {
+    display: none;
+  }
+}
+
+/* Ultra-narrow phones (320px - 365px) */
+@media (max-width: 370px) {
+  .stat-pill--count {
+    display: none;
+  }
+
+  .dock-revealed {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .next-btn {
+    width: 100%;
+  }
+}
+
+/* Hide pointer-only chrome on touch devices */
+@media (hover: none) {
+  .scratch-reticle,
+  .kbd-chip {
+    display: none !important;
+  }
+
+  .scratch-canvas {
+    cursor: default;
+  }
+}
+
+/* Compact landscape mobile screens */
+@media (max-height: 540px) {
+  .app-shell {
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .ticket-deck,
+  .action-dock {
+    width: min(100%, 400px);
+  }
+
+  .stage {
+    gap: 12px;
+    padding: 0;
+  }
+
+  .action-dock {
+    min-height: 76px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
