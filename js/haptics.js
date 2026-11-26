@@ -34,19 +34,26 @@
       if (typeof document === 'undefined') return;
       const mount = () => {
         if (this.iosSwitchLabel || !document.body) return;
-        const label = document.createElement('label');
-        label.setAttribute('aria-hidden', 'true');
-        label.style.cssText =
-          'position:fixed;bottom:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;';
+        const wrap = document.createElement('div');
+        wrap.setAttribute('aria-hidden', 'true');
+        wrap.style.cssText =
+          'position:fixed;left:0;bottom:0;width:54px;height:34px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;';
 
         const input = document.createElement('input');
         input.type = 'checkbox';
+        input.id = 'zzz-ios-haptic-switch';
         input.setAttribute('switch', '');
         input.tabIndex = -1;
-        input.style.display = 'none';
+        // Keep real layout box (NOT display:none) so WebKit synthesizes Taptic Engine feedback
+        input.style.cssText = 'width:51px;height:31px;margin:0;';
 
-        label.appendChild(input);
-        document.body.appendChild(label);
+        const label = document.createElement('label');
+        label.htmlFor = input.id;
+        label.style.cssText = 'display:block;width:51px;height:31px;';
+
+        wrap.appendChild(input);
+        wrap.appendChild(label);
+        document.body.appendChild(wrap);
         this.iosSwitchLabel = label;
       };
 
@@ -121,8 +128,11 @@
 
     scratchStart() {
       if (!this.enabled) return;
+      const now = performance.now();
+      // Deduplicate when both touchstart and pointerdown fire on the same tap
+      if (now - this.lastScratchPulseAt < 35) return;
       this.travelAccumulator = 0;
-      this.lastScratchPulseAt = performance.now();
+      this.lastScratchPulseAt = now;
       this._vibrate(18);
     }
 
@@ -130,9 +140,10 @@
       if (!this.enabled) return;
       this.travelAccumulator += distPx;
       const now = performance.now();
-      // Keep >=75ms spacing & 16-22ms pulse width so Android motors spin up cleanly without cancelling
-      const minInterval = distPx > 18 ? 72 : 95;
-      if (this.travelAccumulator < 28 || now - this.lastScratchPulseAt < minInterval) {
+      // Keep >=65-75ms spacing so Android motors spin up cleanly and iOS ticks feel rhythmic
+      const minInterval = this.isIOS ? 65 : distPx > 18 ? 72 : 95;
+      const minTravel = this.isIOS ? 18 : 28;
+      if (this.travelAccumulator < minTravel || now - this.lastScratchPulseAt < minInterval) {
         return;
       }
 
@@ -142,6 +153,10 @@
     }
 
     scratchEnd() {
+      if (this.enabled && this.isIOS && !this.hasVibrate) {
+        // Subtle tactile release confirmation on iOS Safari touchend
+        this._vibrate(14);
+      }
       this.travelAccumulator = 0;
     }
 

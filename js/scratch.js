@@ -305,6 +305,40 @@
       c.addEventListener('pointerup', endStroke);
       c.addEventListener('pointercancel', endStroke);
 
+      // Direct native TouchEvent hooks for iOS Safari Taptic Engine activation during scratch
+      let lastTouch = null;
+      c.addEventListener(
+        'touchstart',
+        (e) => {
+          if (this.revealed || !e.touches.length) return;
+          const t = e.touches[0];
+          lastTouch = { x: t.clientX, y: t.clientY };
+          if (this.haptics) this.haptics.scratchStart();
+        },
+        { passive: true }
+      );
+      c.addEventListener(
+        'touchmove',
+        (e) => {
+          if (this.revealed || !e.touches.length || !lastTouch) return;
+          const t = e.touches[0];
+          const dist = Math.hypot(t.clientX - lastTouch.x, t.clientY - lastTouch.y);
+          lastTouch = { x: t.clientX, y: t.clientY };
+          if (dist > 1 && this.haptics) {
+            this.haptics.scratchMove(dist);
+          }
+        },
+        { passive: true }
+      );
+      c.addEventListener(
+        'touchend',
+        () => {
+          lastTouch = null;
+          if (!this.revealed && this.haptics) this.haptics.scratchEnd();
+        },
+        { passive: true }
+      );
+
       c.addEventListener('pointerleave', () => {
         if (!this.isPointerDown && this.reticle) {
           this.reticle.classList.remove('is-visible', 'is-pressing');
